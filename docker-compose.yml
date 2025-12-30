@@ -1,0 +1,153 @@
+version: '3.8'
+
+services:
+  # Основные базы данных
+  mongodb1:
+    image: mongo:7.0
+    container_name: mongodb1
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin1
+      MONGO_INITDB_ROOT_PASSWORD: adminpass1
+      MONGO_INITDB_DATABASE: db1
+    volumes:
+      - mongodb1_data:/data/db
+      - mongodb1_config:/data/configdb
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - blockchain_network
+    command: mongod --bind_ip_all
+
+  mongodb2:
+    image: mongo:7.0
+    container_name: mongodb2
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin2
+      MONGO_INITDB_ROOT_PASSWORD: adminpass2
+      MONGO_INITDB_DATABASE: db2
+    volumes:
+      - mongodb2_data:/data/db
+      - mongodb2_config:/data/configdb
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - blockchain_network
+    command: mongod --bind_ip_all
+
+  mongodb3:
+    image: mongo:7.0
+    container_name: mongodb3
+    ports:
+      - "27019:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin3
+      MONGO_INITDB_ROOT_PASSWORD: adminpass3
+      MONGO_INITDB_DATABASE: db3
+    volumes:
+      - mongodb3_data:/data/db
+      - mongodb3_config:/data/configdb
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - blockchain_network
+    command: mongod --bind_ip_all
+
+  # Реплики для блокчейн-логики
+  replica1:
+    image: mongo:7.0
+    container_name: replica1
+    ports:
+      - "27020:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: replica_admin1
+      MONGO_INITDB_ROOT_PASSWORD: replicapass1
+    volumes:
+      - replica1_data:/data/db
+      - replica1_config:/data/configdb
+    networks:
+      - blockchain_network
+    depends_on:
+      - mongodb1
+      - mongodb2
+      - mongodb3
+
+  replica2:
+    image: mongo:7.0
+    container_name: replica2
+    ports:
+      - "27021:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: replica_admin2
+      MONGO_INITDB_ROOT_PASSWORD: replicapass2
+    volumes:
+      - replica2_data:/data/db
+      - replica2_config:/data/configdb
+    networks:
+      - blockchain_network
+    depends_on:
+      - mongodb1
+      - mongodb2
+      - mongodb3
+
+  replica3:
+    image: mongo:7.0
+    container_name: replica3
+    ports:
+      - "27022:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: replica_admin3
+      MONGO_INITDB_ROOT_PASSWORD: replicapass3
+    volumes:
+      - replica3_data:/data/db
+      - replica3_config:/data/configdb
+    networks:
+      - blockchain_network
+    depends_on:
+      - mongodb1
+      - mongodb2
+      - mongodb3
+
+  # Сервис для блокчейн-репликации
+  blockchain-sync:
+    image: python:3.11-slim
+    container_name: blockchain-sync
+    volumes:
+      - ./blockchain-sync:/app
+    working_dir: /app
+    command: sh -c "pip install -q -r requirements.txt && python sync_service.py"
+    networks:
+      - blockchain_network
+    depends_on:
+      - mongodb1
+      - mongodb2
+      - mongodb3
+      - replica1
+      - replica2
+      - replica3
+    environment:
+      - MONGODB1_URI=mongodb://admin1:adminpass1@mongodb1:27017/db1?authSource=admin
+      - MONGODB2_URI=mongodb://admin2:adminpass2@mongodb2:27017/db2?authSource=admin
+      - MONGODB3_URI=mongodb://admin3:adminpass3@mongodb3:27017/db3?authSource=admin
+      - REPLICA1_URI=mongodb://replica_admin1:replicapass1@replica1:27017/blockchain?authSource=admin
+      - REPLICA2_URI=mongodb://replica_admin2:replicapass2@replica2:27017/blockchain?authSource=admin
+      - REPLICA3_URI=mongodb://replica_admin3:replicapass3@replica3:27017/blockchain?authSource=admin
+
+volumes:
+  mongodb1_data:
+  mongodb1_config:
+  mongodb2_data:
+  mongodb2_config:
+  mongodb3_data:
+  mongodb3_config:
+  replica1_data:
+  replica1_config:
+  replica2_data:
+  replica2_config:
+  replica3_data:
+  replica3_config:
+
+networks:
+  blockchain_network:
+    driver: bridge
+
